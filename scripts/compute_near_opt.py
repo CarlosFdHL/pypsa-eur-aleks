@@ -9,6 +9,7 @@ This script performs MGA optimization to explore the space of near-optimal solut
 for energy system planning. It relies on pypsa-mga for the core MGA functionality.
 """
 
+import json
 import logging
 import numpy as np
 import pandas as pd
@@ -21,7 +22,7 @@ from _helpers import (
     set_scenario_config,
     update_config_from_wildcards,
 )
-from mga_helpers import export_mga_capacities, export_mga_information
+from mga_helpers import apply_extra_functionality, export_mga_capacities, export_mga_information
 from solve_second_network import fix_networks
 from pypsa.optimization.mga import hash_direction, hash_mga
 
@@ -264,6 +265,7 @@ if __name__ == "__main__":
     # Fix network to prevent transmission expansion
     logger.info("Fixing network capacities")
     fix_networks(m, n)
+    planning_horizons = snakemake.wildcards.get("planning_horizons", None)
 
     # Load MGA configuration
     mga_config = snakemake.config.get("near-opt", {})
@@ -350,6 +352,11 @@ if __name__ == "__main__":
         dimensions=dimensions,
         cache_dir=cache_dir,
         mga_extra_functionality=partial(export_mga_information, wildcards=dict(snakemake.wildcards), slack=slack_config, save_network=save_network),
+        extra_functionality=partial(
+            apply_extra_functionality,
+            config=snakemake.config,
+            planning_horizons=planning_horizons,
+        ),
         snapshots=None,
         multi_investment_periods=False,
         slack=slack,
