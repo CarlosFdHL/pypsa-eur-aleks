@@ -13,6 +13,46 @@ import json
 
 logger = logging.getLogger(__name__)
 
+def apply_extra_functionality(n, snapshots, config, planning_horizons):
+    """
+    Run PyPSA-Eur's real extra_functionality() (CO2 budget, battery/TES ratios,
+    solar potential, etc.) for one MGA direction.
+    Used as the `extra_functionality` keyword of
+    `n.optimize.optimize_mga_in_multiple_directions` (forwarded to
+    `solve_model`) and called directly in solve_chebyshev_network.py.
+    MGA directions are solved in a freshly reloaded Network in a spawned
+    worker process, so `n.config`/`n.params` are not set there; this
+    attaches them first.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The (per-worker) network being solved for this direction.
+    snapshots : pd.DatetimeIndex
+    config : dict
+        Full snakemake.config, attached as n.config as in solve_network.py.
+    planning_horizons : str | None
+    """
+    from types import SimpleNamespace
+
+    from solve_network import extra_functionality
+
+    # MGA and Chebyshev solves cannot use custom_extra_functionality yet, so it is
+    # always off here. solve_network calls it with its global `snakemake`, which
+    # Snakemake injects only into the script it runs: it exists when solve_network.py
+    # is that script, not when it is imported (MGA batches, solve_chebyshev_network).
+    # TODO: Fix: add a `snakemake` argument to extra_functionality and pass it through.
+    custom = config["solving"]["options"].get("custom_extra_functionality")
+    if custom:  # cost-opt solves would include it, MGA/Chebyshev would not
+        raise NotImplementedError(
+            f"custom_extra_functionality ({custom}) is not supported in MGA and "
+            "Chebyshev solves; unset solving.options.custom_extra_functionality"
+        )
+ 
+    n.config = config
+    n.params = SimpleNamespace(custom_extra_functionality=[])
+    extra_functionality(n, snapshots, planning_horizons=planning_horizons)
+
 def export_mga_capacities(n, snapshots, cache_dir, network_hash, direction_hash, check_only=False):
     """
     Export or check optimal capacities for an MGA solution.
